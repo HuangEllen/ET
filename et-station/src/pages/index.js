@@ -1,0 +1,10 @@
+export { default as Dashboard } from './Dashboard';
+export { default as FilesList } from './FilesList';
+export { default as FileTools } from './FileTools';
+export { default as NetFolderMapper } from './NetFolderMapper';
+export { default as History } from './History';
+export { default as Settings } from './Settings';
+export { default as Parameters } from './Parameters';
+export { default as SourceExtract } from './SourceExtract';
+export { default as TextDiff } from './TextDiff';
+export { default as CodeFormatter } from './CodeFormatter';

@@ -1,0 +1,360 @@
+import React from 'react';
+import {
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Button,
+  Typography,
+  Box,
+  LinearProgress,
+  IconButton,
+  Chip,
+  List,
+  ListItem,
+  ListItemIcon,
+  ListItemText,
+  Alert,
+} from '@mui/material';
+import {
+  Close as CloseIcon,
+  NewReleases as NewReleasesIcon,
+  CheckCircle as CheckCircleIcon,
+  Download as DownloadIcon,
+  Refresh as RefreshIcon,
+} from '@mui/icons-material';
+
+// 更新模式常數
+export const UPDATE_MODE = {
+  GITHUB_FIRST: 'github-first',
+  GITLAB_ONLY: 'gitlab-only',
+  GITHUB_ONLY: 'github-only',
+};
+
+/**
+ * 格式化檔案大小
+ */
+function formatBytes(bytes, decimals = 2) {
+  if (bytes === 0) {
+    return '0 Bytes';
+  }
+  const k = 1024;
+  const dm = decimals < 0 ? 0 : decimals;
+  const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+}
+
+/**
+ * 解析 Release Notes (簡單的 markdown 處理)
+ */
+function parseReleaseNotes(notes) {
+  if (!notes) {
+    return [];
+  }
+  // 將 release notes 分行並過濾空行
+  const lines = notes
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line.length > 0);
+  return lines;
+}
+
+/**
+ * 新版本可用對話框
+ */
+export function UpdateAvailableDialog({
+  open,
+  onClose,
+  onDownload,
+  updateInfo,
+  source,
+}) {
+  const releaseNotes = parseReleaseNotes(updateInfo?.releaseNotes);
+
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <NewReleasesIcon color="primary" />
+        <Typography variant="h6" component="span">
+          發現新版本
+        </Typography>
+        <Box sx={{ flexGrow: 1 }} />
+        <IconButton size="small" onClick={onClose}>
+          <CloseIcon />
+        </IconButton>
+      </DialogTitle>
+
+      <DialogContent dividers>
+        <Box sx={{ mb: 2 }}>
+          <Typography variant="h5" gutterBottom color="primary">
+            ET Station v{updateInfo?.version}
+          </Typography>
+          <Chip
+            size="small"
+            label={source === 'github' ? 'GitHub' : 'GitLab'}
+            color={source === 'github' ? 'default' : 'secondary'}
+            sx={{ mb: 2 }}
+          />
+        </Box>
+
+        {releaseNotes.length > 0 && (
+          <Box>
+            <Typography variant="subtitle2" gutterBottom>
+              更新內容：
+            </Typography>
+            <List dense>
+              {releaseNotes.slice(0, 10).map((note, index) => (
+                <ListItem key={index} sx={{ py: 0 }}>
+                  <ListItemIcon sx={{ minWidth: 24 }}>
+                    <CheckCircleIcon fontSize="small" color="success" />
+                  </ListItemIcon>
+                  <ListItemText
+                    primary={note.replace(/^[-*•]\s*/, '')}
+                    primaryTypographyProps={{ variant: 'body2' }}
+                  />
+                </ListItem>
+              ))}
+            </List>
+          </Box>
+        )}
+
+        {updateInfo?.releaseDate && (
+          <Typography variant="caption" color="text.secondary" sx={{ mt: 2, display: 'block' }}>
+            發佈日期: {new Date(updateInfo.releaseDate).toLocaleDateString('zh-TW')}
+          </Typography>
+        )}
+      </DialogContent>
+
+      <DialogActions>
+        <Button onClick={onClose} color="inherit">
+          稍後再說
+        </Button>
+        <Button
+          onClick={onDownload}
+          variant="contained"
+          startIcon={<DownloadIcon />}
+        >
+          下載更新
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/**
+ * 下載進度對話框
+ */
+export function DownloadProgressDialog({
+  open,
+  onCancel,
+  progress,
+}) {
+  const percent = progress?.percent || 0;
+  const transferred = progress?.transferred || 0;
+  const total = progress?.total || 0;
+
+  return (
+    <Dialog open={open} maxWidth="sm" fullWidth disableEscapeKeyDown>
+      <DialogTitle>
+        <Typography variant="h6">
+          下載更新中...
+        </Typography>
+      </DialogTitle>
+
+      <DialogContent>
+        <Box sx={{ width: '100%', mb: 2 }}>
+          <LinearProgress
+            variant="determinate"
+            value={percent}
+            sx={{ height: 10, borderRadius: 5 }}
+          />
+        </Box>
+
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Typography variant="body2" color="text.secondary">
+            {formatBytes(transferred)} / {formatBytes(total)}
+          </Typography>
+          <Typography variant="h6" color="primary">
+            {percent.toFixed(1)}%
+          </Typography>
+        </Box>
+
+        {progress?.bytesPerSecond && (
+          <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+            下載速度: {formatBytes(progress.bytesPerSecond)}/s
+          </Typography>
+        )}
+      </DialogContent>
+
+      <DialogActions>
+        <Button onClick={onCancel} color="error">
+          取消
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/**
+ * 更新已下載對話框
+ */
+export function UpdateReadyDialog({
+  open,
+  onClose,
+  onInstall,
+  updateInfo,
+}) {
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <CheckCircleIcon color="success" />
+        <Typography variant="h6" component="span">
+          更新已準備就緒
+        </Typography>
+        <Box sx={{ flexGrow: 1 }} />
+        <IconButton size="small" onClick={onClose}>
+          <CloseIcon />
+        </IconButton>
+      </DialogTitle>
+
+      <DialogContent>
+        <Alert severity="success" sx={{ mb: 2 }}>
+          ET Station v{updateInfo?.version} 已下載完成！
+        </Alert>
+
+        <Typography variant="body2" color="text.secondary">
+          點擊「立即安裝」將會關閉應用程式並開始安裝更新。
+          安裝完成後，應用程式將自動重新啟動。
+        </Typography>
+      </DialogContent>
+
+      <DialogActions>
+        <Button onClick={onClose} color="inherit">
+          稍後安裝
+        </Button>
+        <Button
+          onClick={onInstall}
+          variant="contained"
+          color="success"
+          startIcon={<RefreshIcon />}
+        >
+          立即安裝
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/**
+ * 沒有更新對話框
+ */
+export function NoUpdateDialog({
+  open,
+  onClose,
+  currentVersion,
+  source,
+}) {
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <CheckCircleIcon color="success" />
+        <Typography variant="h6" component="span">
+          已是最新版本
+        </Typography>
+      </DialogTitle>
+
+      <DialogContent>
+        <Typography variant="body1">
+          目前版本 v{currentVersion} 已是最新版本。
+        </Typography>
+        {source && (
+          <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+            檢查來源: {source === 'github' ? 'GitHub' : 'GitLab'}
+          </Typography>
+        )}
+      </DialogContent>
+
+      <DialogActions>
+        <Button onClick={onClose} variant="contained">
+          確定
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/**
+ * 更新錯誤對話框
+ */
+export function UpdateErrorDialog({
+  open,
+  onClose,
+  onRetry,
+  error,
+  source,
+}) {
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>
+        <Typography variant="h6" color="error">
+          更新檢查失敗
+        </Typography>
+      </DialogTitle>
+
+      <DialogContent>
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error || '無法連接到更新伺服器'}
+        </Alert>
+
+        <Typography variant="body2" color="text.secondary">
+          可能的原因：
+        </Typography>
+        <List dense>
+          <ListItem sx={{ py: 0 }}>
+            <ListItemText
+              primary="• 網路連線問題"
+              primaryTypographyProps={{ variant: 'body2' }}
+            />
+          </ListItem>
+          <ListItem sx={{ py: 0 }}>
+            <ListItemText
+              primary="• 更新伺服器暫時無法使用"
+              primaryTypographyProps={{ variant: 'body2' }}
+            />
+          </ListItem>
+          <ListItem sx={{ py: 0 }}>
+            <ListItemText
+              primary="• 防火牆阻擋連線"
+              primaryTypographyProps={{ variant: 'body2' }}
+            />
+          </ListItem>
+        </List>
+
+        {source && (
+          <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+            嘗試的更新源: {source === 'github' ? 'GitHub' : 'GitLab'}
+          </Typography>
+        )}
+      </DialogContent>
+
+      <DialogActions>
+        <Button onClick={onClose} color="inherit">
+          取消
+        </Button>
+        <Button onClick={onRetry} variant="contained">
+          重試
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+export default {
+  UpdateAvailableDialog,
+  DownloadProgressDialog,
+  UpdateReadyDialog,
+  NoUpdateDialog,
+  UpdateErrorDialog,
+  UPDATE_MODE,
+};

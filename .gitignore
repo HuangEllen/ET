@@ -1,0 +1,87 @@
+# Dependencies
+node_modules/
+package-lock.json
+
+# Build outputs
+dist/
+build/
+out/
+
+# Electron packaged apps
+et-station/dist/
+et-station/release/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+*.so
+.eggs/
+*.egg-info/
+*.egg
+venv/
+.venv/
+ENV/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# GitHub token (developer secret - do not commit)
+et-station/public/github-token.js
+**/public/github-token.js
+
+# Temporary files
+*.tmp
+*.temp
+_temp_*
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# Claude/AI (Development files - keep in ellen-tools repo only)
+.claude/
+.claudeignore
+claude-skills/
+CLAUDE.md
+CLAUDE_backup*.md
+TODO_*.md
+WORKFLOW.md
+*-installation-guide.md
+*-installation-log.md
+installation-log.md
+*-PROJECT-REVIEW-REPORT.md
+peaceful-puzzling-mitten.md
+
+# Backup files
+*.bak
+*.backup
+*_backup*
+
+# UI redesign prototype (local reference only - do not commit, do not delete)
+# screenshots/light.png, dark-glow.png, dark-off.png are the visual acceptance baseline
+Ellen Tools (Copy)/
+
+# 憑證檔（保險用：正常情況下只會寫在 userData，不會出現在專案目錄）
+credentials.dat
+*.credentials

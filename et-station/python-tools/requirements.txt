@@ -1,0 +1,4 @@
+# Python dependencies for Ellen Tools Manager (python-tools/)
+pandas>=1.5.0
+openpyxl>=3.0.0
+requests

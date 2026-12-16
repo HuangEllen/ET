@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0052FF" />
+    <!-- Content Security Policy -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="
+        default-src 'self';
+        script-src 'self';
+        style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
+        font-src 'self' https://fonts.gstatic.com;
+        img-src 'self' data:;
+        connect-src 'self' https://api.github.com https://gitlab.com;
+      "
+    />
+    <meta name="description" content="ET Station - 整合開發與日常工作台" />
+    <title>ET Station</title>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+    />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&display=swap"
+    />
+    <style>
+      @font-face {
+        font-family: 'Calistoga';
+        src: url('./fonts/Calistoga-Regular.ttf') format('truetype');
+        font-weight: 400;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'JetBrains Mono';
+        src: url('./fonts/JetBrainsMono-Regular.ttf') format('truetype');
+        font-weight: 400;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'JetBrains Mono';
+        src: url('./fonts/JetBrainsMono-Medium.ttf') format('truetype');
+        font-weight: 500;
+        font-style: normal;
+        font-display: swap;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        /* 任務 1.9:字體堆疊只有一個真值來源 —— src/theme/tokens/typography.js。
+           原本這裡寫著一份**過期**的字面堆疊('Segoe UI', Roboto、且完全沒有中文字體),
+           與 token 各說各話。改讀 --font-sans(theme 的 MuiCssBaseline 塞進 :root)。
+           掛載前這一格解不到值,退到 sans-serif;那個瞬間畫面上只有空的 #root,
+           沒有任何可見文字,不會有字體跳動。掛載後 MUI 的 CssBaseline 也會再給
+           body 一次 theme.typography.fontFamily(同一個 token),兩條路同源。 */
+        font-family: var(--font-sans, sans-serif);
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        overflow: hidden;
+      }
+      #root {
+        height: 100vh;
+        width: 100vw;
+      }
+    </style>
+  </head>
+  <body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

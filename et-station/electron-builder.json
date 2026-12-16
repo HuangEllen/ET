@@ -1,0 +1,101 @@
+{
+  "appId": "com.ellen.et-station",
+  "productName": "ET Station",
+  "copyright": "Copyright © 2026",
+  "directories": {
+    "output": "dist",
+    "buildResources": "resources"
+  },
+  "files": [
+    "build/**/*",
+    "public/electron.js",
+    "public/legacyMigration.js",
+    "public/preload.js",
+    "public/ipcHandlers.js",
+    "public/pythonProcessManager.js",
+    "public/credentialStore.js",
+    "public/logger.js",
+    "public/autoUpdater.js",
+    "public/launcher/**/*",
+    "python-tools/**/*",
+    "!**/*.map",
+    "!**/*.md",
+    "!**/__tests__/**",
+    "!**/test/**",
+    "!**/tests/**",
+    "!**/coverage/**",
+    "!**/*.test.js",
+    "!**/*.spec.js",
+    "!**/.eslintrc*",
+    "!**/.prettierrc*",
+    "!**/tsconfig*.json",
+    "!**/*.d.ts",
+    "!**/*.pdb",
+    "!**/github-token.js",
+    "!**/credentials.dat",
+    "!**/*.credentials",
+    "!**/.env*",
+    "!build/*.js"
+  ],
+  "asar": true,
+  "asarUnpack": [
+    "python-tools/**/*"
+  ],
+  "extraResources": [
+    {
+      "from": "python-tools",
+      "to": "python-tools",
+      "filter": ["**/*", "!**/__pycache__", "!**/*.pyc", "!**/.env*", "!**/credentials.dat", "!**/*.credentials", "!**/github-token.js"]
+    }
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "resources/ET-real.ico"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true
+  },
+  "mac": {
+    "target": [
+      {
+        "target": "dmg",
+        "arch": ["x64", "arm64"]
+      }
+    ],
+    "icon": "resources/icon.icns",
+    "category": "public.app-category.developer-tools"
+  },
+  "linux": {
+    "target": [
+      {
+        "target": "AppImage",
+        "arch": ["x64"]
+      },
+      {
+        "target": "deb",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "resources/icons",
+    "category": "Development"
+  },
+  "publish": [
+    {
+      "provider": "github",
+      "owner": "HuangEllen",
+      "repo": "ET"
+    }
+  ]
+}
