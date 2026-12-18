@@ -350,11 +350,78 @@ export function UpdateErrorDialog({
   );
 }
 
+/**
+ * 更新完成通知對話框（本地 Setup 安裝或線上更新重啟後顯示）
+ */
+export function UpdateSuccessDialog({
+  open,
+  onClose,
+  notice,
+}) {
+  if (!notice) {
+    return null;
+  }
+  const items = Array.isArray(notice.items) ? notice.items : [];
+
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <CheckCircleIcon color="success" />
+          <Typography variant="h6" component="span">
+            ET Station 已更新完成
+          </Typography>
+          <Chip
+            label={`v${notice.version}`}
+            color="success"
+            size="small"
+            sx={{ ml: 1 }}
+          />
+        </Box>
+      </DialogTitle>
+
+      <DialogContent>
+        <Alert severity="success" sx={{ mb: 2 }}>
+          {notice.previousVersion
+            ? `已從 v${notice.previousVersion} 成功更新至 v${notice.version}`
+            : `已成功更新至 v${notice.version}`}
+        </Alert>
+
+        {notice.title && (
+          <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
+            本次更新摘要：{notice.title}
+          </Typography>
+        )}
+
+        {items.length > 0 && (
+          <List dense sx={{ bgcolor: 'action.hover', borderRadius: 1, py: 0.5 }}>
+            {items.map((item, idx) => (
+              <ListItem key={idx} sx={{ py: 0.25 }}>
+                <ListItemText
+                  primary={`• ${item}`}
+                  primaryTypographyProps={{ variant: 'body2' }}
+                />
+              </ListItem>
+            ))}
+          </List>
+        )}
+      </DialogContent>
+
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        <Button onClick={onClose} variant="contained" color="primary">
+          開始使用
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 export default {
   UpdateAvailableDialog,
   DownloadProgressDialog,
   UpdateReadyDialog,
   NoUpdateDialog,
   UpdateErrorDialog,
+  UpdateSuccessDialog,
   UPDATE_MODE,
 };

@@ -45,6 +45,50 @@ function Write-FileLog {
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 
+# --- 防重複執行檢查（與外部 DownloadOrganizer 共用互斥鎖） ---
+$lockFile = Join-Path $env:TEMP "DownloadOrganizer.lock"
+$lockAcquired = $false
+if (Test-Path $lockFile) {
+    $existingPID = (Get-Content $lockFile -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if ($existingPID) {
+        $existingPID = $existingPID.Trim()
+    }
+    if ($existingPID -and ($existingPID -match '^\d+$') -and (Get-Process -Id ([int]$existingPID) -ErrorAction SilentlyContinue)) {
+        $warnJson = @{
+            type      = "WARNING"
+            message   = "偵測到已有其他下載自動分類器正在執行 (PID: $existingPID)，為避免衝突已略過啟動"
+            timestamp = (Get-Date -Format "HH:mm:ss")
+        } | ConvertTo-Json -Compress
+        [Console]::Out.WriteLine($warnJson)
+        [Console]::Out.Flush()
+        exit 1
+    }
+}
+try {
+    $PID | Out-File -FilePath $lockFile -Force
+    $lockAcquired = $true
+} catch {
+    # 無法寫入鎖檔案時仍繼續執行，避免阻斷功能
+}
+
+function Remove-OrganizerLock {
+    if (-not $script:lockAcquired) { return }
+    try {
+        if (Test-Path $lockFile) {
+            $currentLockPID = (Get-Content $lockFile -ErrorAction SilentlyContinue | Select-Object -First 1)
+            if ($currentLockPID -and $currentLockPID.Trim() -eq "$PID") {
+                Remove-Item -Path $lockFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+    } catch {
+        # 忽略清理錯誤
+    }
+}
+
+Register-EngineEvent -SourceIdentifier PowerShell.Exiting -Action {
+    Remove-OrganizerLock
+} | Out-Null
+
 # --- 將逗號分隔字串轉為陣列 ---
 $MonitorPathList = @($MonitorPaths -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
 $ExcludeExtList = @($ExcludeExtensions -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
@@ -196,6 +240,7 @@ try {
         Start-Sleep -Seconds $CheckInterval
     }
 } finally {
+    Remove-OrganizerLock
     Write-JsonLog -Type "INFO" -Message "監控停止" -Extra @{
         stats = @{
             processed = $stats.ProcessedFiles

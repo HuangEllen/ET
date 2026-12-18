@@ -4,5 +4,6 @@ export {
   UpdateReadyDialog,
   NoUpdateDialog,
   UpdateErrorDialog,
+  UpdateSuccessDialog,
   UPDATE_MODE,
 } from './UpdateDialog';

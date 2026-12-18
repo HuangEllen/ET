@@ -1,5 +1,5 @@
-import React, { useState, useCallback } from 'react';
-import { HashRouter as Router, Routes, Route } from 'react-router-dom';
+import React, { useState, useCallback, useEffect } from 'react';
+import { HashRouter as Router, Routes, Route, useNavigate } from 'react-router-dom';
 import {
   Box,
   Dialog,
@@ -37,11 +37,37 @@ import Parameters from './pages/Parameters';
 import Settings from './pages/Settings';
 import Gallery from './pages/Gallery';
 import DevInspector from './components/DevInspector';
+import { UpdateSuccessDialog } from './components/Update';
 import { SnackbarHost } from './components/primitives';
 import { useKeyboardShortcuts, useDevInspector } from './hooks';
 
 function AppWithShortcuts() {
   const [helpOpen, setHelpOpen] = useState(false);
+  const [updateNotice, setUpdateNotice] = useState(null);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+    if (window.electronAPI?.consumeUpdateSuccessNotice) {
+      window.electronAPI.consumeUpdateSuccessNotice().then((notice) => {
+        if (active && notice) {
+          setUpdateNotice(notice);
+        }
+      }).catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!window.electronAPI?.onTrayCheckUpdate) {
+      return undefined;
+    }
+    return window.electronAPI.onTrayCheckUpdate(() => {
+      navigate('/settings?action=check-update');
+    });
+  }, [navigate]);
 
   // Dev Inspector hook
   const {
@@ -187,6 +213,12 @@ function AppWithShortcuts() {
           <Button onClick={() => setHelpOpen(false)}>關閉</Button>
         </DialogActions>
       </Dialog>
+
+      <UpdateSuccessDialog
+        open={Boolean(updateNotice)}
+        onClose={() => setUpdateNotice(null)}
+        notice={updateNotice}
+      />
     </>
   );
 }

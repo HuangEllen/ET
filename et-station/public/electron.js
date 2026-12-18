@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, screen } = require('electron');
+const fs = require('fs');
 const path = require('path');
 const { fileURLToPath } = require('url');
 const Store = require('electron-store');
@@ -63,10 +64,295 @@ const { autoUpdateManager, UPDATE_MODE, resolveGitlabHost } = require('./autoUpd
 
 // 更新設定 Store
 const updateStore = new Store({ name: 'update-settings' });
+// 應用程式設定 Store（與 ipcHandlers 的 config:save 共用）
+const configStore = new Store({ name: 'configs' });
 
 let mainWindow;
+let tray = null;
+let trayMenuWindow = null;
+let isQuitting = false;
+let pendingUpdateNotice = null;
+const TRAY_MENU_WIDTH = 248;
+const TRAY_MENU_HEIGHT = 224;
+const trayState = {
+  organizerRunning: false,
+};
 let pythonManager;
 let launcherManager;
+
+/**
+ * 比較兩個 Semver 版本號（回傳 1 表示 a > b，-1 表示 a < b，0 表示相等）
+ */
+function compareSemver(a, b) {
+  const parse = (ver) =>
+    String(ver || '0.0.0')
+      .replace(/^v/i, '')
+      .split('-')[0]
+      .split('.')
+      .map((n) => Number.parseInt(n, 10) || 0);
+  const pa = parse(a);
+  const pb = parse(b);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i += 1) {
+    const na = pa[i] || 0;
+    const nb = pb[i] || 0;
+    if (na > nb) {
+      return 1;
+    }
+    if (na < nb) {
+      return -1;
+    }
+  }
+  return 0;
+}
+
+/**
+ * 讀取內建版本更新摘要對照表
+ */
+function loadReleaseNotesMap() {
+  try {
+    const notesPath = path.join(__dirname, 'releaseNotes.json');
+    if (fs.existsSync(notesPath)) {
+      return JSON.parse(fs.readFileSync(notesPath, 'utf8'));
+    }
+  } catch (error) {
+    logger.warn('Failed to load releaseNotes.json', { error: error.message });
+  }
+  return {};
+}
+
+/**
+ * 偵測是否剛完成版本更新（支援線上更新與本地 Setup 覆蓋安裝）
+ */
+function detectVersionUpdate({
+  currentVersion,
+  uStore = updateStore,
+  cStore = configStore,
+  releaseNotesMap = loadReleaseNotesMap(),
+  migratedFromLegacy = legacyMigrationResult.migrated,
+}) {
+  try {
+    const lastSeenVersion = uStore.get('lastSeenVersion', null);
+    const hasExistingData =
+      migratedFromLegacy ||
+      Object.keys(uStore.store || {}).length > 0 ||
+      Object.keys(cStore.get('configs', {}) || {}).length > 0;
+
+    const isUpgrade =
+      (lastSeenVersion && compareSemver(currentVersion, lastSeenVersion) > 0) ||
+      (!lastSeenVersion && hasExistingData);
+
+    uStore.set('lastSeenVersion', currentVersion);
+
+    if (!isUpgrade) {
+      return null;
+    }
+
+    const noteEntry = releaseNotesMap[currentVersion] || {};
+    return {
+      version: currentVersion,
+      previousVersion: lastSeenVersion || null,
+      title: noteEntry.title || `已更新至 v${currentVersion}`,
+      items: Array.isArray(noteEntry.items) ? noteEntry.items : [],
+    };
+  } catch (error) {
+    logger.warn('Failed to detect version update', { error: error.message });
+    return null;
+  }
+}
+
+/**
+ * 讀取「關閉視窗時隱藏至系統匣」設定（預設為 true）
+ */
+function shouldCloseToTray(store = configStore) {
+  try {
+    const configs = store.get('configs', {});
+    const closeToTray = configs?.settings?.closeToTray;
+    return typeof closeToTray === 'boolean' ? closeToTray : true;
+  } catch (error) {
+    logger.warn('Failed to read closeToTray setting, fallback to true', { error: error.message });
+    return true;
+  }
+}
+
+/**
+ * 顯示並聚焦主視窗（供系統匣雙擊、選單與 second-instance 共用）
+ */
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) {
+    mainWindow.restore();
+  }
+  if (!mainWindow.isVisible()) {
+    mainWindow.show();
+  }
+  mainWindow.focus();
+}
+
+/**
+ * 同步系統匣選單狀態至懸浮視窗
+ */
+function syncTrayMenuWindowState() {
+  if (trayMenuWindow && !trayMenuWindow.isDestroyed()) {
+    trayMenuWindow.webContents.send('tray:menu-state', trayState);
+  }
+}
+
+/**
+ * 隱藏系統匣懸浮選單
+ */
+function hideTrayMenu() {
+  if (trayMenuWindow && !trayMenuWindow.isDestroyed() && trayMenuWindow.isVisible()) {
+    trayMenuWindow.hide();
+  }
+}
+
+/**
+ * 建立自訂系統匣懸浮選單視窗
+ */
+function createTrayMenuWindow() {
+  if (trayMenuWindow && !trayMenuWindow.isDestroyed()) {
+    return trayMenuWindow;
+  }
+
+  trayMenuWindow = new BrowserWindow({
+    width: TRAY_MENU_WIDTH,
+    height: TRAY_MENU_HEIGHT,
+    show: false,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      enableRemoteModule: false,
+      preload: path.join(__dirname, 'preload.js'),
+    },
+  });
+
+  trayMenuWindow.loadFile(path.join(__dirname, 'trayMenu.html'));
+
+  trayMenuWindow.webContents.on('did-finish-load', () => {
+    syncTrayMenuWindowState();
+  });
+
+  trayMenuWindow.on('blur', () => {
+    hideTrayMenu();
+  });
+
+  trayMenuWindow.on('close', (event) => {
+    if (!isQuitting) {
+      event.preventDefault();
+      hideTrayMenu();
+    }
+  });
+
+  trayMenuWindow.on('closed', () => {
+    trayMenuWindow = null;
+  });
+
+  return trayMenuWindow;
+}
+
+/**
+ * 計算並顯示系統匣懸浮選單
+ */
+function showTrayMenu() {
+  const menuWin = createTrayMenuWindow();
+  syncTrayMenuWindowState();
+
+  const cursor = screen.getCursorScreenPoint();
+  const { workArea } = screen.getDisplayNearestPoint(cursor);
+  const margin = 8;
+
+  let x = Math.round(cursor.x - TRAY_MENU_WIDTH / 2);
+  let y = Math.round(cursor.y - TRAY_MENU_HEIGHT + 6);
+
+  if (y < workArea.y + margin) {
+    y = Math.round(cursor.y + margin);
+  }
+
+  const maxX = workArea.x + workArea.width - TRAY_MENU_WIDTH - margin;
+  const maxY = workArea.y + workArea.height - TRAY_MENU_HEIGHT - margin;
+  x = Math.max(workArea.x + margin, Math.min(x, maxX));
+  y = Math.max(workArea.y + margin, Math.min(y, maxY));
+
+  menuWin.setPosition(x, y, false);
+  menuWin.show();
+  menuWin.focus();
+}
+
+/**
+ * 處理系統匣選單點擊動作
+ */
+function handleTrayAction(action) {
+  switch (action) {
+    case 'show-window':
+      hideTrayMenu();
+      showMainWindow();
+      break;
+    case 'toggle-organizer':
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('tray:toggle-organizer');
+      }
+      break;
+    case 'check-update':
+      hideTrayMenu();
+      showMainWindow();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        const sendCheckUpdate = () => mainWindow.webContents.send('tray:check-update');
+        if (mainWindow.webContents.isLoading()) {
+          mainWindow.webContents.once('did-finish-load', sendCheckUpdate);
+        } else {
+          sendCheckUpdate();
+        }
+      }
+      break;
+    case 'quit':
+      hideTrayMenu();
+      isQuitting = true;
+      app.quit();
+      break;
+    case 'close-menu':
+      hideTrayMenu();
+      break;
+    default:
+      break;
+  }
+}
+
+/**
+ * 建立系統匣圖示與自訂右鍵選單
+ */
+function createTray() {
+  if (tray) {
+    return tray;
+  }
+  const iconPath = path.join(__dirname, '../resources/ET-real.ico');
+  const trayIcon = nativeImage.createFromPath(iconPath);
+  tray = new Tray(trayIcon);
+  tray.setToolTip('ET Station');
+
+  createTrayMenuWindow();
+
+  tray.on('right-click', () => {
+    showTrayMenu();
+  });
+  tray.on('double-click', () => {
+    hideTrayMenu();
+    showMainWindow();
+  });
+
+  return tray;
+}
 
 if (legacyMigrationResult.migrated) {
   logger.info('Migrated legacy user data to ET Station', {
@@ -83,14 +369,9 @@ if (!gotTheLock) {
   // 已有實例在運行，直接退出
   app.quit();
 } else {
-  // 當第二個實例嘗試啟動時，聚焦到現有視窗
+  // 當第二個實例嘗試啟動時，顯示並聚焦現有視窗
   app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) {
-        mainWindow.restore();
-      }
-      mainWindow.focus();
-    }
+    showMainWindow();
   });
 }
 
@@ -150,6 +431,14 @@ function createWindow() {
     });
   }
 
+  mainWindow.on('close', (event) => {
+    if (!isQuitting && shouldCloseToTray()) {
+      event.preventDefault();
+      mainWindow.hide();
+      logger.info('Main window hidden to system tray');
+    }
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -170,6 +459,23 @@ async function initialize() {
 
     // Register IPC handlers
     registerIpcHandlers(ipcMain, pythonManager, () => mainWindow, launcherManager);
+    ipcMain.on('tray:sync-state', (_event, nextState = {}) => {
+      if (typeof nextState.organizerRunning === 'boolean') {
+        trayState.organizerRunning = nextState.organizerRunning;
+      }
+      syncTrayMenuWindowState();
+    });
+    ipcMain.on('tray:action', (_event, action) => {
+      handleTrayAction(action);
+    });
+    ipcMain.handle('update:consume-success-notice', () => {
+      const notice = pendingUpdateNotice;
+      pendingUpdateNotice = null;
+      return notice;
+    });
+    pendingUpdateNotice = detectVersionUpdate({
+      currentVersion: app.getVersion(),
+    });
     logger.info('IPC handlers registered');
   } catch (error) {
     logger.error('Initialization failed', { error: error.message, stack: error.stack });
@@ -182,7 +488,8 @@ app.whenReady().then(async () => {
   try {
     await initialize();
     createWindow();
-    logger.info('Window created successfully');
+    createTray();
+    logger.info('Window and tray created successfully');
 
     // 初始化自動更新（僅在打包環境中）
     if (!isDev) {
@@ -249,6 +556,15 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  isQuitting = true;
+  if (trayMenuWindow && !trayMenuWindow.isDestroyed()) {
+    trayMenuWindow.destroy();
+    trayMenuWindow = null;
+  }
+  if (tray) {
+    tray.destroy();
+    tray = null;
+  }
   // Ensure all Python processes & watchers are terminated
   if (pythonManager) {
     pythonManager.cleanup();
@@ -270,4 +586,7 @@ process.on('unhandledRejection', (reason, promise) => {
 module.exports = {
   isAllowedNavigationUrl,
   applyWindowSecurity,
+  shouldCloseToTray,
+  compareSemver,
+  detectVersionUpdate,
 };

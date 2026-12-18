@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Box,
   Typography,
@@ -55,6 +55,8 @@ const defaultSettings = {
   language: 'zh-TW',
   autoUpdate: true,
   startMinimized: false,
+  closeToTray: true,
+  autoStartOrganizer: true,
 
   // Appearance
   theme: 'system',
@@ -79,8 +81,10 @@ const defaultSettings = {
 
 function Settings() {
   const location = useLocation();
+  const navigate = useNavigate();
   const { setThemeMode, setFontSizeMode, addNotification, fileOrganizer } = useApp();
   const organizerSectionRef = useRef(null);
+  const trayCheckTriggeredRef = useRef(false);
   const [organizerExpanded, setOrganizerExpanded] = useState(
     () => new URLSearchParams(location.search).get('section') === 'file-organizer'
   );
@@ -128,7 +132,17 @@ function Settings() {
   const [currentSource, setCurrentSource] = useState(null);
   const [hasUpdateSettingsChanges, setHasUpdateSettingsChanges] = useState(false);
 
-  // Load settings on mount
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('action') === 'check-update' && !loading && !trayCheckTriggeredRef.current) {
+      trayCheckTriggeredRef.current = true;
+      navigate('/settings', { replace: true });
+      handleCheckForUpdate();
+    } else if (params.get('action') !== 'check-update') {
+      trayCheckTriggeredRef.current = false;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search, loading]);
   useEffect(() => {
     loadSettings();
     loadAppVersion();
@@ -686,7 +700,46 @@ function Settings() {
         </AccordionDetails>
       </Accordion>
 
-      {/* General Settings - 尚未開發，暫時隱藏 */}
+      {/* General Settings */}
+      <Accordion defaultExpanded>
+        <AccordionSummary expandIcon={<ExpandIcon />}>
+          <Typography variant="h6">一般設定</Typography>
+        </AccordionSummary>
+        <AccordionDetails>
+          <Grid container spacing={3}>
+            <Grid item xs={12}>
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={settings.closeToTray}
+                    onChange={handleChange('closeToTray')}
+                  />
+                }
+                label="關閉視窗時隱藏至系統匣"
+              />
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 4 }}>
+                開啟時，關閉視窗會將程式縮至右下角系統匣（雙擊圖示可重新開啟）；關閉此選項則會直接結束程式。
+              </Typography>
+            </Grid>
+            <Grid item xs={12}>
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={settings.autoStartOrganizer}
+                    onChange={handleChange('autoStartOrganizer')}
+                  />
+                }
+                label="啟動時自動開啟下載自動分類器"
+              />
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 4 }}>
+                開啟 ET Station 時自動啟動下載資料夾監控（若偵測到外部分類器已在執行會自動略過，不會衝突）。
+              </Typography>
+            </Grid>
+          </Grid>
+        </AccordionDetails>
+      </Accordion>
+
+      {/* General Settings (legacy placeholder) - 尚未開發，暫時隱藏 */}
       {/*
       <Accordion defaultExpanded>
         <AccordionSummary expandIcon={<ExpandIcon />}>

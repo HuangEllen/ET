@@ -177,6 +177,7 @@ export function AppProvider({ children }) {
   const [organizerLogEntries, setOrganizerLogEntries] = useState([]);
   const organizerProcessIdRef = useRef(null);
   const organizerUiProcessIdRef = useRef(null);
+  const organizerAutoStartedRef = useRef(false);
   const organizerListenersRef = useRef({ output: null, error: null, exit: null });
   const organizerTerminal = useTerminalOutput({ maxLines: 2000 });
 
@@ -326,10 +327,33 @@ export function AppProvider({ children }) {
   );
 
   useEffect(() => {
-    loadOrganizerConfig(true);
+    let cancelled = false;
+    (async () => {
+      await loadOrganizerConfig(true);
+      if (cancelled || organizerAutoStartedRef.current) {
+        return;
+      }
+      if (!window.electronAPI?.executePython) {
+        return;
+      }
+      organizerAutoStartedRef.current = true;
+      try {
+        const appSettings = window.electronAPI?.loadConfig
+          ? await window.electronAPI.loadConfig('settings')
+          : null;
+        const shouldAutoStart = appSettings?.autoStartOrganizer !== false;
+        if (shouldAutoStart) {
+          startOrganizer();
+        }
+      } catch {
+        startOrganizer();
+      }
+    })();
     return () => {
+      cancelled = true;
       cleanupOrganizerListeners();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadOrganizerConfig, cleanupOrganizerListeners]);
 
   const updateOrganizerConfig = useCallback((key, value) => {
@@ -515,6 +539,21 @@ export function AppProvider({ children }) {
       startOrganizer();
     }
   }, [organizerRunning, stopOrganizer, startOrganizer]);
+
+  useEffect(() => {
+    if (window.electronAPI?.syncTrayState) {
+      window.electronAPI.syncTrayState({ organizerRunning });
+    }
+  }, [organizerRunning]);
+
+  useEffect(() => {
+    if (!window.electronAPI?.onTrayToggleOrganizer) {
+      return undefined;
+    }
+    return window.electronAPI.onTrayToggleOrganizer(() => {
+      toggleOrganizer();
+    });
+  }, [toggleOrganizer]);
 
   const fileOrganizer = useMemo(
     () => ({

@@ -307,4 +307,27 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('launcher:config-error', subscription);
     return () => ipcRenderer.removeListener('launcher:config-error', subscription);
   },
+
+  // =============================================
+  // System Tray API
+  // =============================================
+  syncTrayState: (state) => ipcRenderer.send('tray:sync-state', state),
+  sendTrayAction: (action) => ipcRenderer.send('tray:action', action),
+  onTrayMenuState: (callback) => {
+    const subscription = (_event, state) => callback(state);
+    ipcRenderer.on('tray:menu-state', subscription);
+    return () => ipcRenderer.removeListener('tray:menu-state', subscription);
+  },
+  onTrayToggleOrganizer: (callback) => {
+    const subscription = () => callback();
+    ipcRenderer.on('tray:toggle-organizer', subscription);
+    return () => ipcRenderer.removeListener('tray:toggle-organizer', subscription);
+  },
+  onTrayCheckUpdate: (callback) => {
+    const subscription = () => callback();
+    ipcRenderer.on('tray:check-update', subscription);
+    return () => ipcRenderer.removeListener('tray:check-update', subscription);
+  },
+
+  consumeUpdateSuccessNotice: () => ipcRenderer.invoke('update:consume-success-notice'),
 });
