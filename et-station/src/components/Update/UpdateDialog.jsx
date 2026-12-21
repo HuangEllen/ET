@@ -46,18 +46,126 @@ function formatBytes(bytes, decimals = 2) {
 }
 
 /**
- * 解析 Release Notes (簡單的 markdown 處理)
+ * 將純文字 / Markdown 行轉為結構化更新項目
  */
-function parseReleaseNotes(notes) {
-  if (!notes) {
-    return [];
-  }
-  // 將 release notes 分行並過濾空行
-  const lines = notes
+function parseMarkdownLines(text) {
+  const items = [];
+  const lines = text
     .split('\n')
     .map(line => line.trim())
     .filter(line => line.length > 0);
-  return lines;
+
+  for (const line of lines) {
+    const headingMatch = line.match(/^#{1,6}\s+(.+)$/);
+    if (headingMatch) {
+      const heading = headingMatch[1].trim();
+      if (heading && heading !== '更新內容') {
+        items.push({ type: 'heading', text: heading });
+      }
+      continue;
+    }
+
+    const cleaned = line
+      .replace(/^[-*•]\s*/, '')
+      .replace(/\*\*(.+?)\*\*/g, '$1')
+      .replace(/`(.+?)`/g, '$1')
+      .trim();
+    if (cleaned) {
+      items.push({ type: 'item', text: cleaned });
+    }
+  }
+
+  return items;
+}
+
+/**
+ * 解析 Release Notes（支援 GitHub HTML、陣列格式與純文字/Markdown）
+ */
+export function parseReleaseNotes(notes) {
+  if (!notes) {
+    return [];
+  }
+
+  const raw = Array.isArray(notes)
+    ? notes
+        .map(entry => (typeof entry === 'string' ? entry : entry?.note || ''))
+        .filter(Boolean)
+        .join('\n')
+    : typeof notes === 'string'
+      ? notes
+      : '';
+
+  if (!raw.trim()) {
+    return [];
+  }
+
+  const hasHtmlTags = /<\/?[a-z][\s\S]*?>/i.test(raw);
+  if (!hasHtmlTags) {
+    return parseMarkdownLines(raw);
+  }
+
+  // 使用 DOMParser 安全解析 HTML，僅擷取純文字內容（不使用 dangerouslySetInnerHTML）
+  if (typeof DOMParser !== 'undefined') {
+    const doc = new DOMParser().parseFromString(raw, 'text/html');
+    const items = [];
+    const blockTags = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'P', 'DIV', 'BLOCKQUOTE']);
+    const normalizeText = str => str.replace(/\s+/g, ' ').trim();
+
+    const walk = node => {
+      if (node.nodeType === 3) {
+        const text = normalizeText(node.textContent || '');
+        if (text) {
+          items.push({ type: 'item', text });
+        }
+        return;
+      }
+      if (node.nodeType !== 1) {
+        return;
+      }
+
+      const tag = node.tagName;
+      if (/^H[1-6]$/.test(tag)) {
+        const text = normalizeText(node.textContent || '');
+        if (text && text !== '更新內容') {
+          items.push({ type: 'heading', text });
+        }
+        return;
+      }
+
+      if (tag === 'LI') {
+        const text = normalizeText(node.textContent || '');
+        if (text) {
+          items.push({ type: 'item', text });
+        }
+        return;
+      }
+
+      const hasBlockChild = Array.from(node.children || []).some(
+        child => blockTags.has(child.tagName) || child.tagName === 'UL' || child.tagName === 'OL'
+      );
+
+      if (hasBlockChild || tag === 'UL' || tag === 'OL') {
+        Array.from(node.childNodes).forEach(walk);
+      } else {
+        const text = normalizeText(node.textContent || '');
+        if (text) {
+          items.push({ type: 'item', text });
+        }
+      }
+    };
+
+    Array.from(doc.body.childNodes).forEach(walk);
+    if (items.length > 0) {
+      return items;
+    }
+  }
+
+  // Fallback：若無 DOMParser，移除 HTML 標籤後以純文字處理
+  const stripped = raw
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(h[1-6]|li|p|div)>/gi, '\n')
+    .replace(/<[^>]+>/g, '');
+  return parseMarkdownLines(stripped);
 }
 
 /**
@@ -103,18 +211,28 @@ export function UpdateAvailableDialog({
             <Typography variant="subtitle2" gutterBottom>
               更新內容：
             </Typography>
-            <List dense>
-              {releaseNotes.slice(0, 10).map((note, index) => (
-                <ListItem key={index} sx={{ py: 0 }}>
-                  <ListItemIcon sx={{ minWidth: 24 }}>
-                    <CheckCircleIcon fontSize="small" color="success" />
-                  </ListItemIcon>
-                  <ListItemText
-                    primary={note.replace(/^[-*•]\s*/, '')}
-                    primaryTypographyProps={{ variant: 'body2' }}
-                  />
-                </ListItem>
-              ))}
+            <List dense sx={{ maxHeight: 260, overflowY: 'auto' }}>
+              {releaseNotes.map((note, index) =>
+                note.type === 'heading' ? (
+                  <Typography
+                    key={index}
+                    variant="subtitle2"
+                    sx={{ mt: index === 0 ? 0.5 : 1.5, mb: 0.5, fontWeight: 600 }}
+                  >
+                    {note.text}
+                  </Typography>
+                ) : (
+                  <ListItem key={index} sx={{ py: 0.25 }}>
+                    <ListItemIcon sx={{ minWidth: 24 }}>
+                      <CheckCircleIcon fontSize="small" color="success" />
+                    </ListItemIcon>
+                    <ListItemText
+                      primary={note.text}
+                      primaryTypographyProps={{ variant: 'body2' }}
+                    />
+                  </ListItem>
+                )
+              )}
             </List>
           </Box>
         )}

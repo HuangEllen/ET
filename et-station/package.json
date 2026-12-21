@@ -1,6 +1,6 @@
 {
   "name": "et-station",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "ET Station - Electron GUI for daily development and deployment tools",
   "main": "public/electron.js",
   "author": "Ellen",

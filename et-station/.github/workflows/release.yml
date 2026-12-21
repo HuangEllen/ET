@@ -56,7 +56,9 @@ jobs:
           name: release-windows
           path: |
             dist/*.exe
+            dist/*.exe.blockmap
             dist/*.zip
+            dist/latest.yml
 
       - name: Upload artifacts (macOS)
         if: matrix.os == 'macos-latest'
@@ -65,7 +67,9 @@ jobs:
           name: release-macos
           path: |
             dist/*.dmg
+            dist/*.dmg.blockmap
             dist/*.zip
+            dist/latest-mac.yml
 
       - name: Upload artifacts (Linux)
         if: matrix.os == 'ubuntu-latest'
@@ -75,6 +79,7 @@ jobs:
           path: |
             dist/*.AppImage
             dist/*.deb
+            dist/latest-linux.yml
 
   publish:
     needs: build

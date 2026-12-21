@@ -65,12 +65,17 @@
     "icon": "resources/ET-real.ico"
   },
   "nsis": {
+    "artifactName": "ET-Station-Setup-${version}.${ext}",
     "oneClick": false,
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true
   },
+  "portable": {
+    "artifactName": "ET-Station-${version}.${ext}"
+  },
   "mac": {
+    "artifactName": "ET-Station-${version}-${arch}.${ext}",
     "target": [
       {
         "target": "dmg",
@@ -81,6 +86,7 @@
     "category": "public.app-category.developer-tools"
   },
   "linux": {
+    "artifactName": "ET-Station-${version}.${ext}",
     "target": [
       {
         "target": "AppImage",
